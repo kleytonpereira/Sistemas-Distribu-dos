@@ -75,6 +75,10 @@ class ServidorTCP:
     def parar(self) -> None:
         self._rodando = False
         if self._socket is not None:
+            try:
+                self._socket.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
             self._socket.close()
             self._socket = None
 
