@@ -12,6 +12,9 @@ _PADRAO = re.compile(rf"^(({_SEGMENTO}|\*)(\.({_SEGMENTO}|\*))*)?(\.?#)?$")
 class ErroPubSub(Exception):
     pass
 
+class ErroBrokerIndisponivel(ErroPubSub):
+    pass
+
 @dataclass
 class Evento:
     id: int

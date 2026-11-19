@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import queue
 import socket
+import sqlite3
 import threading
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -88,13 +89,19 @@ class Broker:
                                       "mensagem": "Envie CONECTAR primeiro."})
             return
 
-        sessao = self._conectar(str(quadro["cliente"]), conexao)
+        try:
+            sessao = self._conectar(str(quadro["cliente"]), conexao)
+        except sqlite3.ProgrammingError:
+            return
         try:
             while sessao.viva and not self._parado:
                 quadro = receber_mensagem(conexao)
                 if quadro is None:
                     break
                 self._despachar(sessao, quadro)
+        except sqlite3.ProgrammingError:
+            if not self._parado:
+                raise
         finally:
             self._desconectar(sessao)
 
