@@ -16,8 +16,9 @@ class ClienteComBroker(ClienteRMI):
     def __init__(self, login: str, senha: str,
                  host: str = HOST_SERVIDOR, porta: int = PORTA_SERVIDOR,
                  host_broker: str = HOST_BROKER, porta_broker: int = PORTA_BROKER,
-                 ao_receber=None) -> None:
+                 ao_receber=None, silencioso: bool = False) -> None:
         super().__init__(login, senha, host, porta)
+        self._silencioso = silencioso
         self._host_broker = host_broker
         self._porta_broker = porta_broker
         self._ao_receber = ao_receber
@@ -51,9 +52,9 @@ class ClienteComBroker(ClienteRMI):
         self._mostrar(f"[voto] candidato {evento.corpo['numero_candidato']} | "
                       f"total de votos: {evento.corpo['total_de_votos']}")
 
-    @staticmethod
-    def _mostrar(texto: str) -> None:
-        print(f"\n  >>> {texto}\n> ", end="", flush=True)
+    def _mostrar(self, texto: str) -> None:
+        if not self._silencioso:
+            print(f"\n  >>> {texto}\n> ", end="", flush=True)
 
     @property
     def conectado_ao_broker(self) -> bool:
@@ -64,4 +65,5 @@ class ClienteComBroker(ClienteRMI):
 
     def sair(self) -> None:
         self._assinante.fechar()
-        print("Cliente encerrado.")
+        if not self._silencioso:
+            print("Cliente encerrado.")

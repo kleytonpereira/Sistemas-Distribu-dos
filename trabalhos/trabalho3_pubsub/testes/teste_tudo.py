@@ -1,3 +1,5 @@
+import contextlib
+import io
 import os
 import tempfile
 import threading
@@ -14,6 +16,10 @@ from comum.pubsub import (
     validar_padrao,
     validar_topico,
 )
+from comum.rmi import ErroRemotoRMI
+from trabalho3_pubsub.cliente_base import ClienteComBroker
+from trabalho3_pubsub.objetos_remotos import PainelPubSub
+from trabalho3_pubsub.servidor import montar
 
 def aguardar(condicao, limite: float = 3.0) -> bool:
     fim = time.time() + limite
@@ -303,6 +309,120 @@ class TesteFalhaDoBroker(unittest.TestCase):
             publicador.fechar()
             ana.fechar()
             broker.parar()
+
+class TesteSistemaDeVotacao(unittest.TestCase):
+    def setUp(self):
+        self._pasta = tempfile.TemporaryDirectory()
+        self.caminho_db = os.path.join(self._pasta.name, "broker.db")
+        self.broker = Broker(porta=0, caminho_db=self.caminho_db, registrar_log=False)
+        self.broker.iniciar_em_thread()
+        self.porta_broker = self.broker.porta
+
+        self.servidor, self.publicador = montar(
+            porta=0, duracao=300, porta_broker=self.porta_broker, registrar_log=False)
+        self.servidor.iniciar_em_thread()
+        self._clientes = []
+
+    def tearDown(self):
+        for cliente in self._clientes:
+            cliente.sair()
+        self.servidor.parar()
+        self.publicador.fechar()
+        self.broker.parar()
+        self._pasta.cleanup()
+
+    def online_no_broker(self, nome: str) -> bool:
+        return any(c["cliente"] == nome and c["conectado"] for c in self.broker.status())
+
+    def entrar(self, login: str, senha: str) -> ClienteComBroker:
+        cliente = ClienteComBroker(login, senha, porta=self.servidor.porta,
+                                   porta_broker=self.porta_broker, silencioso=True)
+        self._clientes.append(cliente)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(cliente.entrar())
+        return cliente
+
+    def teste_nota_do_admin_chega_a_todos_os_eleitores(self):
+        k = self.entrar("kleyton", "123")
+        m = self.entrar("mariana", "123")
+        admin = self.entrar("admin", "admin")
+
+        admin.painel.publicar("ALERTA", "Faltam 5 minutos!", admin.nome)
+
+        self.assertTrue(aguardar(lambda: len(k.recebidas) == 1 and len(m.recebidas) == 1))
+        self.assertEqual(k.recebidas[0].tipo, "ALERTA")
+        self.assertIn("Faltam 5 minutos!", m.recebidas[0].mensagem)
+
+    def teste_servidor_nao_guarda_nenhum_receptor(self):
+        self.assertNotIn("registrar_receptor", PainelPubSub.metodos_remotos())
+        self.assertNotIn("inscritos", PainelPubSub.metodos_remotos())
+        self.assertEqual(self.publicador.cliente.porta, self.porta_broker)
+
+    def teste_tipo_de_nota_invalido_e_recusado_pelo_servidor(self):
+        admin = self.entrar("admin", "admin")
+        with self.assertRaises(ErroRemotoRMI):
+            admin.painel.publicar("SPAM", "x", "admin")
+        self.assertEqual(admin.painel.historico(), [])
+
+    def teste_eleitor_offline_recebe_as_notas_ao_voltar(self):
+        m = self.entrar("mariana", "123")
+        admin = self.entrar("admin", "admin")
+        m.desconectar_do_broker()
+        self.assertTrue(aguardar(lambda: not self.online_no_broker("mariana")))
+
+        admin.painel.publicar("NOTIFICACAO", "primeira", admin.nome)
+        admin.painel.publicar("NOTIFICACAO", "segunda", admin.nome)
+
+        situacao = {a["cliente"]: a for a in admin.painel.assinantes()}
+        self.assertFalse(situacao["mariana"]["conectado"])
+        self.assertEqual(situacao["mariana"]["pendentes"], 2)
+
+        volta = self.entrar("mariana", "123")
+        self.assertTrue(aguardar(lambda: len(volta.recebidas) == 2))
+        self.assertIn("primeira", volta.recebidas[0].mensagem)
+        self.assertIn("segunda", volta.recebidas[1].mensagem)
+
+    def teste_voto_vira_evento_sem_identificar_o_eleitor(self):
+        k = self.entrar("kleyton", "123")
+        admin = self.entrar("admin", "admin")
+
+        k.sessao.votar(13)
+
+        self.assertTrue(aguardar(lambda: len(admin.eventos_de_voto) == 1))
+        evento = admin.eventos_de_voto[0]
+        self.assertEqual(evento["numero_candidato"], 13)
+        self.assertEqual(evento["total_de_votos"], 1)
+        self.assertNotIn("kleyton", str(evento))
+        self.assertNotIn("0001", str(evento))
+
+    def teste_voto_recusado_nao_gera_evento(self):
+        k = self.entrar("kleyton", "123")
+        admin = self.entrar("admin", "admin")
+        k.sessao.votar(13)
+        with self.assertRaises(ErroRemotoRMI):
+            k.sessao.votar(22)
+        time.sleep(0.3)
+        self.assertEqual(len(admin.eventos_de_voto), 1)
+
+    def teste_servidor_continua_publicando_com_o_broker_fora_do_ar(self):
+        k = self.entrar("kleyton", "123")
+        admin = self.entrar("admin", "admin")
+        porta = self.broker.porta
+
+        self.broker.parar()
+        self.assertTrue(aguardar(lambda: not self.publicador.cliente.conectado))
+
+        numero = admin.painel.publicar("ALERTA", "durante a queda", admin.nome)
+        self.assertEqual(numero, 1)
+        self.assertEqual(self.publicador.pendentes_locais, 1)
+        self.assertEqual(k.recebidas, [])
+
+        self.broker = Broker(porta=porta, caminho_db=self.caminho_db, registrar_log=False)
+        self.broker.iniciar_em_thread()
+
+        self.assertTrue(self.publicador.aguardar_envio(5.0))
+        self.assertTrue(aguardar(lambda: len(k.recebidas) == 1, 5.0))
+        self.assertIn("durante a queda", k.recebidas[0].mensagem)
 
 if __name__ == "__main__":
     unittest.main()
