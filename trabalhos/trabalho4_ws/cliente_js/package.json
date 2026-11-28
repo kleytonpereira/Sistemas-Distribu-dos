@@ -1,0 +1,12 @@
+{
+  "name": "cliente-votacao-js",
+  "version": "1.0.0",
+  "description": "Cliente em JavaScript (Node) da API de votacao do Trabalho 4",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node cliente.mjs",
+    "demo": "node cliente.mjs --demo"
+  }
+}
