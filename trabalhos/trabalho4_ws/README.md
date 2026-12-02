@@ -165,11 +165,3 @@ que altera `votos` para 9999 localmente e confere que o servidor continua com 0.
 - **Concorrência.** O registro do voto roda sob trava; o teste
   `teste_dois_votos_simultaneos_do_mesmo_eleitor_contam_uma_vez` dispara 20 threads
   para o mesmo eleitor e exige exatamente um voto.
-
-## Limitações
-
-- O estado fica em memória, e reiniciar o servidor volta ao cadastro de exemplo.
-- As senhas do cadastro de exemplo estão em texto, como no Trabalho 2, e o tráfego é
-  HTTP simples, sem TLS.
-- O token só deixa de valer no `DELETE /sessoes/{id}`; não expira por tempo.
-- Não há paginação em `/notas`.
