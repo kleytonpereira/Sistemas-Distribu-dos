@@ -68,8 +68,8 @@ node cliente.mjs kleyton 123 --url http://192.168.0.10:8400
 java -cp out Cliente admin admin --url http://192.168.0.10:8400
 ```
 
-Também vale a variável de ambiente `API_URL`. Cada integrante da dupla pode rodar um
-componente e trocar depois.
+Também vale a variável de ambiente `API_URL`. Servidor e clientes são processos
+independentes, então podem rodar na mesma máquina ou em máquinas diferentes.
 
 ### Testes
 
