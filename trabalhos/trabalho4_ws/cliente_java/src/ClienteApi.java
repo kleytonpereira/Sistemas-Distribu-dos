@@ -11,6 +11,7 @@ import java.util.Map;
 /** Acesso a API de votacao (HTTP + JSON). Uma instancia representa um usuario. */
 class ClienteApi {
     private final HttpClient http = HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(5)).build();
     private final String urlBase;
     private String token;
